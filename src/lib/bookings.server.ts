@@ -1,5 +1,5 @@
 import "server-only";
-import { BlobError, BlobPreconditionFailedError, get, put } from "@vercel/blob";
+import { BlobError, BlobNotFoundError, BlobPreconditionFailedError, get, head, put } from "@vercel/blob";
 import { randomUUID } from "node:crypto";
 import { z, type ZodType } from "zod";
 import { bookingInputSchema, bookingPatchSchema, bookingSchema } from "./bookings-schema";
@@ -87,9 +87,15 @@ function putSharedStore(token: string, bookings: Map<string, Booking>, etag?: st
   });
 }
 
-async function getSharedStore(token: string): Promise<SharedStore> {
+async function getSharedStore(token: string, forWrite = false): Promise<SharedStore> {
+  // Blob metadata provides the canonical ETag for writes even when GET compresses the JSON.
+  // Read it first so an intervening overwrite forces the following conditional write to retry.
+  const version = forWrite ? await head(STORE_PATH, { token }).catch((error: unknown) => {
+    if (error instanceof BlobNotFoundError) return null;
+    throw error;
+  }) : null;
   const current = await readSharedStore(token);
-  if (current) return current;
+  if (current) return { bookings: current.bookings, etag: version?.etag ?? current.etag };
 
   // If two requests initialize storage at once, only one may create the blob.
   const bookings = buildStore();
@@ -109,7 +115,7 @@ async function mutateBookings<T>(update: (bookings: Map<string, Booking>) => T):
   if (!token) return update(getStore());
 
   for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
-    const { bookings, etag } = await getSharedStore(token);
+    const { bookings, etag } = await getSharedStore(token, true);
     const result = update(bookings);
     try {
       await putSharedStore(token, bookings, etag);
