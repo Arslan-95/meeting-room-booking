@@ -8,7 +8,7 @@ interface BookingRouteContext {
 export async function PATCH(request: Request, { params }: BookingRouteContext): Promise<Response> {
   try {
     const { id } = await params;
-    const booking = editBooking(id, await readBookingBody(request));
+    const booking = await editBooking(id, await readBookingBody(request));
     return Response.json(booking);
   } catch (error) {
     return bookingErrorResponse(error);
@@ -18,7 +18,7 @@ export async function PATCH(request: Request, { params }: BookingRouteContext): 
 export async function DELETE(_request: Request, { params }: BookingRouteContext): Promise<Response> {
   try {
     const { id } = await params;
-    removeBooking(id);
+    await removeBooking(id);
     return new Response(null, { status: 204 });
   } catch (error) {
     return bookingErrorResponse(error);

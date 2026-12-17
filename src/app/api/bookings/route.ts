@@ -19,7 +19,7 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const booking = addBooking(await readBookingBody(request));
+    const booking = await addBooking(await readBookingBody(request));
     return Response.json(booking, { status: 201 });
   } catch (error) {
     return bookingErrorResponse(error);
